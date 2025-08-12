@@ -1,0 +1,239 @@
+
+
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>FakeWeather — harmloser Streich</title>
+<style>
+  :root{
+    --bg:#87ceeb;
+    --card:#ffffffcc;
+    --accent:#ffffff;
+  }
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;}
+  body{display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#6fb3ff 0%,#87ceeb 60%);transition:background 0.6s;}
+  .app{width:360px;background:var(--card);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,0.12);overflow:hidden}
+  .top{padding:20px;text-align:center}
+  .location{font-weight:600}
+  .time{font-size:12px;color:#3338}
+  .temp{font-size:64px;font-weight:700;margin:8px 0;display:flex;align-items:baseline;justify-content:center}
+  .unit{font-size:18px;margin-left:6px;color:#3338}
+  .icon{font-size:48px}
+  .details{display:flex;justify-content:space-around;padding:10px 20px;border-top:1px solid rgba(0,0,0,0.06)}
+  .controls{padding:14px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+  button,select,input[type=range]{cursor:pointer}
+  button{padding:8px 12px;border-radius:8px;border:0;background:#fff6;color:#111;font-weight:600;box-shadow:0 4px 10px rgba(0,0,0,0.06)}
+  .settings{padding:12px;border-top:1px dashed rgba(0,0,0,0.04);font-size:13px}
+  .banner{padding:10px;background:rgba(0,0,0,0.04);text-align:center;font-size:12px}
+  /* simple rain animation */
+  .rain {position:absolute;left:0;right:0;top:0;bottom:0;pointer-events:none;overflow:hidden;}
+  .drop{position:absolute;width:2px;height:10px;background:linear-gradient(180deg,rgba(255,255,255,0.8),rgba(255,255,255,0.2));animation:fall 1s linear infinite;opacity:0.8}
+  @keyframes fall{0%{transform:translateY(-20vh)}100%{transform:translateY(120vh)}}
+  /* fullscreen styling */
+  .fullscreen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9999}
+  .small{font-size:12px;color:#555}
+  .danger{color:#b00;font-weight:700}
+</style>
+</head>
+<body>
+<div id="app" class="app" role="application" aria-label="Fake Weather App">
+  <div class="top">
+    <div class="location" id="location">Berlin</div>
+    <div class="time" id="time">—:—</div>
+    <div class="temp"><span id="tempVal">21</span><span class="unit">°C</span></div>
+    <div class="icon" id="icon">☀️</div>
+  </div>
+
+  <div class="details">
+    <div><div class="small">Wind</div><div id="wind">5 km/h</div></div>
+    <div><div class="small">Feuchte</div><div id="hum">50%</div></div>
+    <div><div class="small">Status</div><div id="status">Sonnig</div></div>
+  </div>
+
+  <div class="controls">
+    <select id="scenario">
+      <option value="sunny">Sonnig</option>
+      <option value="cloudy">Bewölkt</option>
+      <option value="rain">Regen</option>
+      <option value="storm">Sturm</option>
+      <option value="snow">Schnee</option>
+    </select>
+
+    <label title="Temperatur">
+      <input id="tempRange" type="range" min="-10" max="40" value="21">
+    </label>
+
+    <button id="fullscreenBtn">Vollbild</button>
+    <button id="shareBtn">Share (Link)</button>
+    <button id="timerBtn">Timer 5 Min</button>
+  </div>
+
+  <div class="settings">
+    <label><input type="checkbox" id="fakeLoc" checked> Fake-Ort anzeigen</label>
+    <div class="banner" id="ethic">Nur für harmlose Streiche — keine Gefährdung.</div>
+  </div>
+</div>
+
+<!-- rain container -->
+<div id="rain" class="rain" aria-hidden="true" style="display:none"></div>
+
+<script>
+  const state = {
+    scenario: 'sunny',
+    temp: 21,
+    wind: 5,
+    hum: 50,
+    fakeLoc: true,
+    timer: null
+  };
+
+  const el = id=>document.getElementById(id);
+  const icons = {
+    sunny: '☀️',
+    cloudy: '⛅',
+    rain: '🌧️',
+    storm: '⛈️',
+    snow: '❄️'
+  };
+  const statuses = {
+    sunny:'Sonnig',
+    cloudy:'Bewölkt',
+    rain:'Regnerisch',
+    storm:'Stürmisch',
+    snow:'Schnee'
+  };
+  function render(){
+    el('scenario').value = state.scenario;
+    el('tempRange').value = state.temp;
+    el('tempVal').textContent = state.temp;
+    el('icon').textContent = icons[state.scenario] || '❓';
+    el('wind').textContent = state.wind + ' km/h';
+    el('hum').textContent = state.hum + '%';
+    el('status').textContent = statuses[state.scenario];
+    el('time').textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    // background color by scenario
+    if(state.scenario === 'sunny') document.body.style.background = 'linear-gradient(180deg,#6fb3ff 0%,#87ceeb 60%)';
+    if(state.scenario === 'cloudy') document.body.style.background = 'linear-gradient(180deg,#9aa8b5 0%,#cbd6dc 60%)';
+    if(state.scenario === 'rain' || state.scenario === 'storm') document.body.style.background = 'linear-gradient(180deg,#5b7f98 0%,#7aa0b8 60%)';
+    if(state.scenario === 'snow') document.body.style.background = 'linear-gradient(180deg,#e6f0f8 0%,#ffffff 60%)';
+    // rain toggle
+    if(state.scenario === 'rain' || state.scenario === 'storm'){
+      startRain();
+    } else {
+      stopRain();
+    }
+    // fake location label
+    el('location').textContent = state.fakeLoc ? (state.scenario==='storm' ? 'Kassel' : 'Berlin') : 'Dein Standort';
+  }
+
+  // simple rain generator
+  let rainInterval = null;
+  function startRain(){
+    const container = el('rain');
+    container.style.display='block';
+    // create drops
+    if(rainInterval) return;
+    rainInterval = setInterval(()=>{
+      const drop = document.createElement('div');
+      drop.className='drop';
+      drop.style.left = Math.random()*100 + '%';
+      drop.style.top = '-10vh';
+      drop.style.height = (8+Math.random()*12)+'px';
+      drop.style.opacity = 0.6+Math.random()*0.4;
+      drop.style.animationDuration = (0.8 + Math.random()*1.4)+'s';
+      container.appendChild(drop);
+      setTimeout(()=>drop.remove(), 2500);
+    }, 80);
+  }
+  function stopRain(){
+    el('rain').style.display='none';
+    if(rainInterval){clearInterval(rainInterval);rainInterval=null;}
+    // clear drops
+    el('rain').innerHTML='';
+  }
+
+  // controls
+  el('scenario').addEventListener('change', e=>{
+    state.scenario = e.target.value;
+    // tweak defaults
+    if(state.scenario==='rain'){ state.wind=10; state.hum=80; }
+    if(state.scenario==='storm'){ state.wind=40; state.hum=90; }
+    if(state.scenario==='snow'){ state.wind=8; state.hum=75; }
+    if(state.scenario==='sunny'){ state.wind=5; state.hum=35; }
+    render();
+  });
+  el('tempRange').addEventListener('input', e=>{
+    state.temp = parseInt(e.target.value,10);
+    render();
+  });
+  el('fakeLoc').addEventListener('change', e=>{
+    state.fakeLoc = e.target.checked;
+    render();
+  });
+
+  // fullscreen button (just expand the app box)
+  el('fullscreenBtn').addEventListener('click', ()=>{
+    const box = el('app');
+    if(!box.classList.contains('fullscreen')){
+      box.classList.add('fullscreen');
+      box.style.width='100%';
+      box.style.height='100%';
+      box.style.borderRadius='0';
+      box.style.boxShadow='none';
+      el('timerBtn').style.display='inline-block';
+    } else {
+      box.classList.remove('fullscreen');
+      box.style.width='';
+      box.style.height='';
+      box.style.borderRadius='';
+      box.style.boxShadow='';
+    }
+  });
+
+  // share: builds a short state string in URL hash
+  el('shareBtn').addEventListener('click', ()=>{
+    const cfg = {scenario:state.scenario,temp:state.temp,wind:state.wind,hum:state.hum,fakeLoc:state.fakeLoc};
+    const hash = encodeURIComponent(btoa(JSON.stringify(cfg)));
+    const url = location.origin + location.pathname + '#f='+hash;
+    navigator.clipboard?.writeText(url).then(()=>{
+      alert('Link kopiert! Sende ihn an deinen Freund. (Öffnet die gleiche Fake-Wetter-Anzeige)');
+    }, ()=>{ prompt('Kopiere diesen Link:', url); });
+  });
+
+  // timer: toggle 5min auto close
+  el('timerBtn').addEventListener('click', ()=>{
+    if(state.timer){ clearTimeout(state.timer); state.timer=null; el('timerBtn').textContent='Timer 5 Min'; alert('Timer gestoppt'); return; }
+    state.timer = setTimeout(()=>{ alert('Timer abgelaufen — Fake beendet'); location.reload(); }, 5*60*1000);
+    el('timerBtn').textContent='Timer läuft...';
+    alert('Timer gestartet: 5 Minuten');
+  });
+
+  // load config from hash (for shared links)
+  function loadFromHash(){
+    if(location.hash.startsWith('#f=')){
+      try{
+        const enc = location.hash.slice(3);
+        const json = atob(decodeURIComponent(enc));
+        const cfg = JSON.parse(json);
+        state.scenario = cfg.scenario || state.scenario;
+        state.temp = cfg.temp ?? state.temp;
+        state.wind = cfg.wind ?? state.wind;
+        state.hum = cfg.hum ?? state.hum;
+        state.fakeLoc = cfg.fakeLoc ?? state.fakeLoc;
+      }catch(e){ console.warn('Invalid config'); }
+    }
+  }
+
+  // init
+  loadFromHash();
+  render();
+  // live clock update
+  setInterval(()=>{ el('time').textContent = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }, 30*1000);
+</script>
+</body>
+</html>
+
+
+
